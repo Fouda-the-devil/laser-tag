@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>ليزر تاج</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #07090b; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+    color: #f4f1ec; user-select: none; -webkit-user-select: none;
+    overscroll-behavior: none; touch-action: none;
+  }
+  #stage { position: fixed; inset: 0; overflow: hidden; background: #0b0d10; touch-action: none; }
+  #cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+  #fallback {
+    position: absolute; inset: 0; z-index: -1;
+    background:
+      radial-gradient(120% 90% at 50% 0%, #2a3038 0%, #14181d 55%, #0a0c0f 100%),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 2px, transparent 2px 46px);
+  }
+  #cv { position: absolute; inset: 0; z-index: 1; }
+  #hurt {
+    position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0;
+    background: radial-gradient(110% 80% at 50% 50%, rgba(255,0,0,0) 32%, rgba(210,20,20,.9) 100%);
+    transition: opacity 90ms linear;
+  }
+
+  .hud { position: absolute; left: 0; right: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(12px + env(safe-area-inset-top)) 14px 12px; pointer-events: none; text-shadow: 0 1px 4px rgba(0,0,0,.85); }
+  .hud-bottom { bottom: 0; top: auto; align-items: flex-end; padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); }
+  .label { font-size: 11px; opacity: .78; display: block; letter-spacing: .02em; }
+  .num { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; display: inline-block; }
+  .health { display: flex; flex-direction: column; gap: 5px; }
+  .bar { height: 8px; width: 104px; border-radius: 99px; background: rgba(0,0,0,.45); overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 100%; border-radius: 99px; background: linear-gradient(90deg, #ff5a3c, #ffc44d); transition: width 150ms linear; }
+  #timer { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; direction: ltr; }
+  .score { text-align: center; }
+
+  #cross { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px; z-index: 6; pointer-events: none; transition: transform 80ms ease; }
+  #cross i { position: absolute; background: rgba(255,255,255,.92); box-shadow: 0 0 4px rgba(0,0,0,.75); }
+  #cross i:nth-child(1) { left: 30px; top: 0; width: 2px; height: 18px; }
+  #cross i:nth-child(2) { left: 30px; bottom: 0; width: 2px; height: 18px; }
+  #cross i:nth-child(3) { top: 30px; right: 0; width: 18px; height: 2px; }
+  #cross i:nth-child(4) { top: 30px; left: 0; width: 18px; height: 2px; }
+  #cross b { position: absolute; left: 29px; top: 29px; width: 4px; height: 4px; border-radius: 50%; background: #fff; }
+  #cross.hot i, #cross.hot b { background: #ff4d2e; box-shadow: 0 0 10px rgba(255,70,40,.95); }
+  #cross.hot { transform: scale(.86); }
+
+  #gun { position: absolute; right: -9%; bottom: -3%; width: 104%; aspect-ratio: 1000/700; z-index: 3; pointer-events: none; transform-origin: 88% 92%; will-change: transform; filter: drop-shadow(0 10px 22px rgba(0,0,0,.6)); }
+  #gun svg { width: 100%; height: 100%; display: block; transform: scaleX(-1); }
+  #flash {
+    position: absolute; left: 28%; top: 42%; width: 27%; height: 22%; transform: translate(-50%,-50%);
+    background: radial-gradient(circle, rgba(255,246,210,.95) 0%, rgba(255,196,77,.75) 38%, rgba(255,120,40,0) 72%);
+    opacity: 0; transition: opacity 45ms linear; filter: blur(1px);
+  }
+
+  .buttons { display: flex; align-items: flex-end; gap: 10px; pointer-events: auto; }
+  button { font: inherit; color: #fff; border: 0; cursor: pointer; }
+  #fire {
+    width: 88px; height: 88px; border-radius: 999px; font-size: 19px; font-weight: 800;
+    background: radial-gradient(circle at 50% 30%, #ff6a45, #d5280a);
+    box-shadow: 0 8px 22px rgba(213,40,10,.55), inset 0 1px 0 rgba(255,255,255,.4);
+  }
+  #fire:active { transform: scale(.95); }
+  #reload {
+    width: 62px; height: 62px; border-radius: 999px; font-size: 14px; font-weight: 700;
+    background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.35); backdrop-filter: blur(6px);
+  }
+  #reload:active { background: rgba(255,255,255,.28); }
+
+  .overlay {
+    position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center;
+    background: linear-gradient(180deg, rgba(8,10,13,.55), rgba(8,10,13,.88));
+    backdrop-filter: blur(4px);
+  }
+  .overlay[hidden] { display: none; }
+  #start {
+    font-size: 23px; font-weight: 800; color: #14100c; border-radius: 999px;
+    padding: 17px 52px; min-width: 200px; min-height: 58px;
+    background: linear-gradient(180deg, #ffd479, #f2a63a);
+    box-shadow: 0 12px 28px rgba(242,166,58,.45);
+  }
+  #start:active { transform: scale(.97); }
+  .hint { margin: 0; font-size: 15px; opacity: .92; }
+  .note { margin: 0; font-size: 12px; line-height: 1.65; opacity: .62; max-width: 30ch; }
+  .err { margin: 0; font-size: 13px; line-height: 1.6; color: #ffd0c4; background: rgba(190,40,20,.35); border: 1px solid rgba(255,120,90,.4); border-radius: 12px; padding: 10px 12px; max-width: 32ch; }
+  .big { margin: 0; font-size: 25px; font-weight: 800; }
+  .stats { display: flex; gap: 28px; justify-content: center; }
+  .stats b { display: block; font-size: 27px; font-variant-numeric: tabular-nums; }
+  .camnote { position: absolute; left: 12px; right: 12px; bottom: 118px; z-index: 7; margin: 0; font-size: 12px; line-height: 1.55; text-align: center; color: #ffd9cf; text-shadow: 0 1px 4px #000; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="cam" playsinline muted autoplay></video>
+  <div id="fallback"></div>
+  <canvas id="cv"></canvas>
+  <div id="hurt"></div>
+
+  <div class="hud">
+    <div class="health"><span class="label">صحة</span><div class="bar"><i id="hp"></i></div></div>
+    <div id="timer">0:60</div>
+    <div class="score"><span class="label">إصابات</span><span class="num" id="hits">0</span></div>
+  </div>
+
+  <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
+
+  <div id="gun">
+    <svg viewBox="0 0 1000 700" preserveAspectRatio="xMaxYMax meet">
+      <defs>
+        <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#4b525c"/><stop offset=".45" stop-color="#252a31"/><stop offset="1" stop-color="#101318"/>
+        </linearGradient>
+        <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#9aa4b2"/><stop offset="1" stop-color="#3a4149"/>
+        </linearGradient>
+        <linearGradient id="hand" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#3b3a38"/><stop offset="1" stop-color="#17181a"/>
+        </linearGradient>
+      </defs>
+      <g transform="translate(360 430) rotate(-26)">
+        <path d="M-320 -6 L-150 -22 L-140 34 L-300 52 Z" fill="url(#body)"/>
+        <path d="M-160 -34 L40 -34 L44 40 L-160 40 Z" fill="url(#body)"/>
+        <path d="M-160 -34 L40 -34 L40 -24 L-158 -24 Z" fill="url(#edge)"/>
+        <rect x="-70" y="-84" width="180" height="42" rx="18" fill="#1b1f25"/>
+        <rect x="-70" y="-84" width="180" height="12" rx="6" fill="#565f6b"/>
+        <circle cx="110" cy="-63" r="21" fill="#0d1014" stroke="#6f7a88" stroke-width="4"/>
+        <circle cx="110" cy="-63" r="8" fill="#2b6cff" opacity=".75"/>
+        <path d="M44 -30 L300 -30 L300 26 L44 36 Z" fill="url(#body)"/>
+        <rect x="292" y="-14" width="86" height="30" rx="10" fill="#151a20"/>
+        <rect x="372" y="-18" width="26" height="38" rx="8" fill="#0e1216"/>
+        <rect x="120" y="-30" width="14" height="60" fill="#3d454f" opacity=".7"/>
+        <rect x="160" y="-30" width="14" height="60" fill="#3d454f" opacity=".7"/>
+        <rect x="200" y="-30" width="14" height="60" fill="#3d454f" opacity=".7"/>
+        <path d="M-30 38 L44 34 L70 150 L-4 150 Z" fill="#1a1f26"/>
+        <path d="M-120 38 L-56 36 L-40 132 L-104 126 Z" fill="#191d23"/>
+        <path d="M-124 44 C-70 30 -40 60 -44 96 C-48 128 -96 140 -128 116 C-150 96 -146 54 -124 44 Z" fill="url(#hand)"/>
+        <path d="M150 24 C200 16 232 44 226 76 C220 106 176 112 150 96 C128 82 128 34 150 24 Z" fill="url(#hand)"/>
+        <path d="M-96 66 C-70 60 -56 74 -60 92" stroke="#4a4844" stroke-width="6" fill="none" opacity=".6"/>
+        <path d="M186 46 C206 42 218 54 214 70" stroke="#4a4844" stroke-width="6" fill="none" opacity=".6"/>
+      </g>
+    </svg>
+    <div id="flash"></div>
+  </div>
+
+  <div class="hud hud-bottom">
+    <div class="buttons">
+      <button id="fire" type="button">اضرب</button>
+      <button id="reload" type="button">تعبئة</button>
+    </div>
+    <div><span class="label">ذخيرة</span><span class="num" id="ammo">12 / 12</span></div>
+  </div>
+
+  <p class="camnote" id="camnote" hidden></p>
+
+  <div class="overlay" id="startScreen">
+    <p class="hint" id="hint">اسحب بإصبعك على الشاشة عشان تبص حوالين الأوضة</p>
+    <button id="start" type="button">ابدأ</button>
+    <p class="note">هيطلب منك السماح بالكاميرا. الفيديو بيفضل على جهازك، مفيش حاجة بتتبعت لأي مكان.</p>
+    <p class="err" id="err" hidden></p>
+  </div>
+
+  <div class="overlay" id="overScreen" hidden>
+    <p class="big">خلصت الجولة</p>
+    <div class="stats">
+      <div><span class="label">إصابات</span><b id="rHits">0</b></div>
+      <div><span class="label">دقة</span><b id="rAcc">0%</b></div>
+      <div><span class="label">نقط</span><b id="rScore">0</b></div>
+    </div>
+    <button id="again" type="button" style="font-size:23px;font-weight:800;color:#14100c;border-radius:999px;padding:17px 52px;min-height:58px;background:linear-gradient(180deg,#ffd479,#f2a63a)">العب تاني</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var VFOV = 78, MAG = 12, ROUND = 60, MAXT = 3, RAD = Math.PI / 180;
+  var $ = function (id) { return document.getElementById(id); };
+  var stage = $('stage'), cam = $('cam'), cv = $('cv'), ctx = cv.getContext('2d');
+  var gun = $('gun'), cross = $('cross'), hpBar = $('hp'), ammoEl = $('ammo'),
+      hitsEl = $('hits'), timerEl = $('timer'), hurtEl = $('hurt'), flashEl = $('flash'),
+      camnote = $('camnote'), errEl = $('err'), hintEl = $('hint'),
+      startScreen = $('startScreen'), overScreen = $('overScreen');
+
+  function normDeg(d) { return ((((d + 180) % 360) + 360) % 360) - 180; }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+  var g = {
+    running: false, t: 0, yaw: 0, pitch: 0, yawBase: null, pitchBase: null, gyro: 0,
+    health: 100, ammo: MAG, reload: 0, hits: 0, shots: 0, targets: [], recoil: 0,
+    muzzle: 0, hurt: 0, spawn: 0, onTarget: false, camLive: false, hitMark: 0
+  };
+  var cssW = 1, cssH = 1, dpr = 1;
+
+  /* ---------- sound ---------- */
+  var sfx = (function () {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    var ac = new AC(), nb = null;
+    function noise() {
+      if (nb) return nb;
+      nb = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.3), ac.sampleRate);
+      var d = nb.getChannelData(0);
+      for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      return nb;
+    }
+    function burst(at, f0, f1, gain, len) {
+      var s = ac.createBufferSource(); s.buffer = noise();
+      var lp = ac.createBiquadFilter(); lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(f0, at); lp.frequency.exponentialRampToValueAtTime(f1, at + len);
+      var gn = ac.createGain(); gn.gain.setValueAtTime(gain, at);
+      gn.gain.exponentialRampToValueAtTime(0.001, at + len);
+      s.connect(lp).connect(gn).connect(ac.destination);
+      s.start(at); s.stop(at + len + 0.02);
+    }
+    function tone(at, type, f0, f1, gain, len) {
+      var o = ac.createOscillator(); o.type = type;
+      o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f1, at + len);
+      var gn = ac.createGain(); gn.gain.setValueAtTime(gain, at);
+      gn.gain.exponentialRampToValueAtTime(0.001, at + len);
+      o.connect(gn).connect(ac.destination); o.start(at); o.stop(at + len + 0.02);
+    }
+    return {
+      resume: function () { if (ac.state === 'suspended') ac.resume(); },
+      shot: function () { var t = ac.currentTime; burst(t, 4200, 300, 0.9, 0.16); tone(t, 'sine', 160, 45, 0.85, 0.13); },
+      hit: function () { var t = ac.currentTime; tone(t, 'square', 1180, 1620, 0.16, 0.07); tone(t + 0.05, 'sine', 1900, 2400, 0.12, 0.09); },
+      reload: function () { var t = ac.currentTime; burst(t, 2600, 900, 0.35, 0.05); burst(t + 0.42, 3200, 800, 0.4, 0.06); tone(t + 0.42, 'square', 420, 260, 0.1, 0.05); },
+      empty: function () { burst(ac.currentTime, 2200, 1400, 0.25, 0.03); },
+      hurt: function () { var t = ac.currentTime; tone(t, 'sawtooth', 220, 70, 0.3, 0.28); burst(t, 900, 200, 0.35, 0.2); }
+    };
+  })();
+
+  function buzz(ms) { if (navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) {} } }
+
+  /* ---------- sizing ---------- */
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cssW = Math.max(1, stage.clientWidth);
+    cssH = Math.max(1, stage.clientHeight);
+    cv.width = Math.round(cssW * dpr);
+    cv.height = Math.round(cssH * dpr);
+    cv.style.width = cssW + 'px';
+    cv.style.height = cssH + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', function () { setTimeout(resize, 250); });
+
+  /* ---------- aiming ---------- */
+  window.addEventListener('deviceorientation', function (e) {
+    if (e.alpha === null || e.beta === null) return;
+    if (Math.abs(e.beta) < 15 || Math.abs(e.beta) > 165) return;
+    if (g.yawBase === null) { g.yawBase = e.alpha; g.pitchBase = e.beta; }
+    g.yaw = -normDeg(e.alpha - g.yawBase);
+    g.pitch = clamp(e.beta - g.pitchBase, -50, 50);
+    g.gyro++;
+    if (g.gyro === 8) hintEl.textContent = 'حرّك موبايلك عشان تبص حوالين الأوضة';
+  }, true);
+
+  var drag = null;
+  stage.addEventListener('pointerdown', function (e) {
+    if (g.gyro > 8) return;
+    drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    if (stage.setPointerCapture) { try { stage.setPointerCapture(e.pointerId); } catch (err) {} }
+  });
+  stage.addEventListener('pointermove', function (e) {
+    if (!drag || g.gyro > 8) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag.x = e.clientX; drag.y = e.clientY;
+    g.yaw = normDeg(g.yaw - dx * 0.18);
+    g.pitch = clamp(g.pitch + dy * 0.18, -50, 50);
+  });
+  function endDrag() { drag = null; }
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+
+  /* ---------- projection ---------- */
+  function hFov() { return (2 * Math.atan(Math.tan(VFOV * RAD / 2) * (cssW / cssH))) / RAD; }
+  function project(t) {
+    var hf = hFov();
+    var dyaw = normDeg(t.yaw - g.yaw), dpitch = t.pitch - g.pitch;
+    if (Math.abs(dyaw) > hf * 0.7 || Math.abs(dpitch) > VFOV * 0.7) return null;
+    var x = cssW / 2 + (Math.tan(dyaw * RAD) / Math.tan(hf * RAD / 2)) * (cssW / 2);
+    var y = cssH / 2 - (Math.tan(dpitch * RAD) / Math.tan(VFOV * RAD / 2)) * (cssH / 2);
+    var px = (t.r / (t.dist * Math.tan(VFOV * RAD / 2))) * (cssH / 2);
+    return { x: x, y: y, px: px, dyaw: dyaw, dpitch: dpitch };
+  }
+  function angDist(t) {
+    var dyaw = normDeg(t.yaw - g.yaw), dpitch = t.pitch - g.pitch;
+    return Math.hypot(dyaw * Math.cos(g.pitch * RAD), dpitch);
+  }
+  function hitRadius(t) { return Math.atan2(t.r, t.dist) / RAD + 2.2; }
+
+  /* ---------- game ---------- */
+  function spawnTarget() {
+    g.targets.push({
+      yaw: normDeg(g.yaw + (Math.random() * 150 - 75)),
+      pitch: -14 + Math.random() * 34,
+      dist: 3.2 + Math.random() * 3.6,
+      r: 0.3, alive: true, fireIn: 2.6 + Math.random() * 3.4, born: g.t, dead: 0,
+      drift: (Math.random() - 0.5) * 8
+    });
+  }
+
+  function startReload() {
+    if (g.reload > 0 || g.ammo === MAG) return;
+    g.reload = 1.35;
+    if (sfx) sfx.reload();
+  }
+
+  function fire() {
+    if (!g.running || g.reload > 0) return;
+    if (g.ammo <= 0) { if (sfx) sfx.empty(); startReload(); return; }
+    g.ammo--; g.shots++; g.recoil = 1; g.muzzle = 0.06;
+    if (sfx) sfx.shot();
+    buzz(18);
+    var best = null, bestAng = Infinity;
+    for (var i = 0; i < g.targets.length; i++) {
+      var t = g.targets[i];
+      if (!t.alive) continue;
+      var a = angDist(t);
+      if (a <= hitRadius(t) && a < bestAng) { best = t; bestAng = a; }
+    }
+    if (best) {
+      best.alive = false; best.dead = 0; g.hits++; g.hitMark = 0.3;
+      if (sfx) sfx.hit();
+      buzz([12, 30, 12]);
+    }
+    if (g.ammo === 0) startReload();
+  }
+
+  function endRound() {
+    g.running = false;
+    var acc = g.shots ? Math.round(g.hits / g.shots * 100) : 0;
+    $('rHits').textContent = g.hits;
+    $('rAcc').textContent = acc + '%';
+    $('rScore').textContent = g.hits * 100 + acc * 3;
+    overScreen.hidden = false;
+  }
+
+  function startRound() {
+    g.running = true; g.t = 0; g.health = 100; g.ammo = MAG; g.reload = 0;
+    g.hits = 0; g.shots = 0; g.targets = []; g.recoil = 0; g.muzzle = 0; g.hurt = 0;
+    g.spawn = 0; g.yawBase = null; g.pitchBase = null;
+    startScreen.hidden = true; overScreen.hidden = true;
+    if (sfx) sfx.resume();
+    openCamera();
+    if (navigator.wakeLock) {
+      try { navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {}
+    }
+  }
+
+  function openCamera() {
+    if (g.camLive) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showCamError('المتصفح مش بيسمح بالكاميرا هنا. لازم الصفحة تتفتح على https، وفي كروم أو سفاري.');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    }).then(function (stream) {
+      cam.srcObject = stream;
+      var p = cam.play();
+      if (p && p.catch) p.catch(function () {});
+      g.camLive = true;
+      camnote.hidden = true;
+      errEl.hidden = true;
+    }).catch(function (err) {
+      showCamError(camMsg(err));
+    });
+  }
+
+  function camMsg(err) {
+    var n = err && err.name ? err.name : '';
+    if (n === 'NotAllowedError' || n === 'SecurityError')
+      return 'المتصفح رفض فتح الكاميرا. من الأيقونة اللي جنب العنوان اختار «السماح»، وبعدين دوس «ابدأ» تاني.';
+    if (n === 'NotFoundError' || n === 'OverconstrainedError')
+      return 'مفيش كاميرا ظاهرة للمتصفح. اقفل أي تطبيق تاني بيستخدم الكاميرا وجرب تاني.';
+    if (n === 'NotReadableError')
+      return 'الكاميرا مشغولة بتطبيق تاني. اقفله وجرب تاني.';
+    return 'مش قادر أفتح الكاميرا (' + n + '). جرب من كروم على https.';
+  }
+
+  function showCamError(msg) {
+    errEl.textContent = msg;
+    errEl.hidden = false;
+    if (g.running) { camnote.textContent = msg; camnote.hidden = false; }
+  }
+
+  /* ---------- drawing ---------- */
+  function drawTarget(t, p, now) {
+    var size = Math.max(11, p.px);
+    var pulse = 1 + Math.sin(now * 6 + t.born * 5) * 0.06;
+    var rim = t.alive ? 'rgba(255,86,64,.9)' : 'rgba(120,255,190,.9)';
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.fillStyle = t.alive ? 'rgba(12,14,18,.55)' : 'rgba(12,20,18,.45)';
+    ctx.beginPath();
+    ctx.ellipse(0, -size * 0.86, size * 0.29, size * 0.33, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-size * 1.05, size * 1.15);
+    ctx.quadraticCurveTo(-size * 0.8, -size * 0.45, -size * 0.26, -size * 0.4);
+    ctx.lineTo(size * 0.26, -size * 0.4);
+    ctx.quadraticCurveTo(size * 0.8, -size * 0.45, size * 1.05, size * 1.15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = Math.max(2, size * 0.1);
+    ctx.shadowColor = t.alive ? 'rgba(255,70,50,.9)' : 'rgba(90,255,180,.9)';
+    ctx.shadowBlur = size * 0.75;
+    ctx.beginPath(); ctx.arc(0, 0, size * pulse, 0, Math.PI * 2); ctx.stroke();
+    ctx.shadowBlur = 0;
+    var pw = size * 0.62, ph = size * 1.28, r = size * 0.17;
+    ctx.fillStyle = 'rgba(10,12,15,.94)';
+    ctx.beginPath();
+    ctx.moveTo(-pw / 2 + r, -ph / 2);
+    ctx.arcTo(pw / 2, -ph / 2, pw / 2, ph / 2, r);
+    ctx.arcTo(pw / 2, ph / 2, -pw / 2, ph / 2, r);
+    ctx.arcTo(-pw / 2, ph / 2, -pw / 2, -ph / 2, r);
+    ctx.arcTo(-pw / 2, -ph / 2, pw / 2, -ph / 2, r);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = rim; ctx.lineWidth = Math.max(1.5, size * 0.055); ctx.stroke();
+    ctx.fillStyle = t.alive ? 'rgba(255,110,70,.5)' : 'rgba(90,255,180,.35)';
+    ctx.fillRect(-pw * 0.36, -ph * 0.34, pw * 0.72, ph * 0.6);
+    if (!t.alive) {
+      ctx.strokeStyle = 'rgba(120,255,190,.95)';
+      ctx.lineWidth = Math.max(2, size * 0.09);
+      ctx.beginPath(); ctx.moveTo(-size * 0.32, 0); ctx.lineTo(size * 0.32, 0); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  var last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    var sec = now / 1000;
+
+    if (g.running) {
+      g.t += dt;
+      if (g.reload > 0) { g.reload -= dt; if (g.reload <= 0) { g.reload = 0; g.ammo = MAG; } }
+      g.spawn -= dt;
+      var aliveCount = 0;
+      for (var i = 0; i < g.targets.length; i++) if (g.targets[i].alive) aliveCount++;
+      if (aliveCount < MAXT && g.spawn <= 0) { g.spawn = 0.55; spawnTarget(); }
+      for (var j = g.targets.length - 1; j >= 0; j--) {
+        var t = g.targets[j];
+        if (t.alive) {
+          t.yaw = normDeg(t.yaw + t.drift * dt);
+          t.fireIn -= dt;
+          if (t.fireIn <= 0) {
+            t.fireIn = 2.2 + Math.random() * 3.2;
+            if (project(t)) {
+              g.health = Math.max(0, g.health - 7);
+              g.hurt = 0.5;
+              if (sfx) sfx.hurt();
+              buzz(45);
+            }
+          }
+        } else {
+          t.dead += dt;
+          if (t.dead > 0.5) g.targets.splice(j, 1);
+        }
+      }
+      if (g.t >= ROUND || g.health <= 0) endRound();
+    }
+
+    g.recoil = Math.max(0, g.recoil - dt * 6);
+    g.muzzle = Math.max(0, g.muzzle - dt);
+    g.hurt = Math.max(0, g.hurt - dt * 1.8);
+    g.hitMark = Math.max(0, g.hitMark - dt);
+
+    ctx.clearRect(0, 0, cssW, cssH);
+    var vg = ctx.createRadialGradient(cssW / 2, cssH / 2, Math.min(cssW, cssH) * 0.26, cssW / 2, cssH / 2, Math.max(cssW, cssH) * 0.8);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,.55)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, cssW, cssH);
+
+    var hot = false;
+    if (g.running) {
+      for (var k = 0; k < g.targets.length; k++) {
+        var tt = g.targets[k];
+        var p = project(tt);
+        if (!p) continue;
+        if (tt.alive && angDist(tt) <= hitRadius(tt)) hot = true;
+        drawTarget(tt, p, sec);
+      }
+    }
+    if (hot !== g.onTarget) { g.onTarget = hot; cross.classList.toggle('hot', hot); }
+    if (g.hitMark > 0) {
+      var a = g.hitMark / 0.3, cx = cssW / 2, cy = cssH / 2, s1 = 9 + (1 - a) * 8;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,' + a + ')';
+      ctx.lineWidth = 3; ctx.lineCap = 'round';
+      ctx.shadowColor = 'rgba(255,80,50,' + a + ')'; ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.moveTo(cx - s1, cy - s1); ctx.lineTo(cx - s1 * 0.35, cy - s1 * 0.35);
+      ctx.moveTo(cx + s1, cy - s1); ctx.lineTo(cx + s1 * 0.35, cy - s1 * 0.35);
+      ctx.moveTo(cx - s1, cy + s1); ctx.lineTo(cx - s1 * 0.35, cy + s1 * 0.35);
+      ctx.moveTo(cx + s1, cy + s1); ctx.lineTo(cx + s1 * 0.35, cy + s1 * 0.35);
+      ctx.stroke(); ctx.restore();
+    }
+
+    hurtEl.style.opacity = String(g.hurt * 0.85);
+    hpBar.style.width = g.health + '%';
+    var ammoTxt = g.reload > 0 ? 'تعبئة' : g.ammo + ' / ' + MAG;
+    if (ammoEl.textContent !== ammoTxt) ammoEl.textContent = ammoTxt;
+    if (hitsEl.textContent !== String(g.hits)) hitsEl.textContent = String(g.hits);
+    var left = Math.max(0, Math.ceil(ROUND - g.t));
+    var timeTxt = '0:' + (left < 10 ? '0' : '') + left;
+    if (timerEl.textContent !== timeTxt) timerEl.textContent = timeTxt;
+    gun.style.transform = 'translate3d(' + (g.recoil * 6) + 'px,' + (g.recoil * 14) + 'px,0) rotate(' + (g.recoil * 1.1) + 'deg)';
+    flashEl.style.opacity = g.muzzle > 0 ? '1' : '0';
+  }
+
+  /* ---------- wiring ---------- */
+  $('fire').addEventListener('click', fire);
+  $('reload').addEventListener('click', startReload);
+  $('start').addEventListener('click', startRound);
+  $('again').addEventListener('click', startRound);
+  window.addEventListener('keydown', function (e) {
+    if (e.code === 'Space') { e.preventDefault(); fire(); }
+    if (e.key === 'r' || e.key === 'R') startReload();
+  });
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+
+  window.__lt = {
+    state: function () {
+      return {
+        running: g.running, t: +g.t.toFixed(2), hits: g.hits, shots: g.shots,
+        ammo: g.ammo, health: g.health, yaw: +g.yaw.toFixed(1), pitch: +g.pitch.toFixed(1),
+        camLive: g.camLive, targets: g.targets.filter(function (x) { return x.alive; }).length
+      };
+    },
+    aimAtFirst: function () {
+      for (var i = 0; i < g.targets.length; i++) {
+        if (g.targets[i].alive) { g.yaw = g.targets[i].yaw; g.pitch = g.targets[i].pitch; return true; }
+      }
+      return false;
+    },
+    aimOff: function () { g.pitch = clamp(g.pitch + 34, -50, 50); },
+    fire: fire, start: startRound
+  };
+
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
