@@ -50,7 +50,7 @@
   #cross.hot i, #cross.hot b { background: #ff4d2e; box-shadow: 0 0 10px rgba(255,70,40,.95); }
   #cross.hot { transform: scale(.86); }
 
-  #gun { position: absolute; right: -9%; bottom: -3%; width: 104%; aspect-ratio: 1000/700; z-index: 3; pointer-events: none; transform-origin: 88% 92%; will-change: transform; filter: drop-shadow(0 10px 22px rgba(0,0,0,.6)); }
+  #gun { position: absolute; right: -9%; bottom: -3%; width: 104%; width: min(104%, 78dvh); aspect-ratio: 1000/700; z-index: 3; pointer-events: none; transform-origin: 88% 92%; will-change: transform; filter: drop-shadow(0 10px 22px rgba(0,0,0,.6)); }
   #gun svg { width: 100%; height: 100%; display: block; transform: scaleX(-1); }
   #flash {
     position: absolute; left: 28%; top: 42%; width: 27%; height: 22%; transform: translate(-50%,-50%);
