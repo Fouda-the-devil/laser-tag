@@ -349,6 +349,10 @@
     g.spawn = 0; g.yawBase = null; g.pitchBase = null;
     startScreen.hidden = true; overScreen.hidden = true;
     if (sfx) sfx.resume();
+    var DOE = window.DeviceOrientationEvent;
+    if (DOE && typeof DOE.requestPermission === 'function') {
+      try { DOE.requestPermission().catch(function () {}); } catch (e) {}
+    }
     openCamera();
     if (navigator.wakeLock) {
       try { navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {}
